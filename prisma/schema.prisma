@@ -1,0 +1,191 @@
+// Prisma Schema for Inkle Social
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+  OWNER
+}
+
+enum PostVisibility {
+  PUBLIC
+  FOLLOWERS_ONLY
+  PRIVATE
+}
+
+enum ActivityType {
+  POST_CREATED
+  POST_LIKED
+  POST_UNLIKED
+  USER_FOLLOWED
+  USER_UNFOLLOWED
+  POST_DELETED
+  USER_DELETED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  username  String   @unique
+  password  String
+  firstName String?
+  lastName  String?
+  bio       String?
+  avatar    String?
+  role      Role     @default(USER)
+  isActive  Boolean  @default(true)
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  posts              Post[]
+  likes              Like[]
+  followers          Follow[]         @relation("UserFollowers")
+  following          Follow[]         @relation("UserFollowing")
+  blockedUsers       Block[]          @relation("Blocker")
+  blockedBy          Block[]          @relation("Blocked")
+  activities         Activity[]
+  adminActions       AdminAction[]
+  refreshTokens      RefreshToken[]
+
+  @@index([email])
+  @@index([username])
+  @@index([role])
+  @@map("users")
+}
+
+model Post {
+  id         String         @id @default(uuid())
+  content    String
+  visibility PostVisibility @default(PUBLIC)
+  authorId   String
+  isDeleted  Boolean        @default(false)
+  deletedAt  DateTime?
+  deletedBy  String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  // Relations
+  author     User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  likes      Like[]
+  activities Activity[]
+
+  @@index([authorId])
+  @@index([createdAt])
+  @@index([isDeleted])
+  @@map("posts")
+}
+
+model Like {
+  id        String   @id @default(uuid())
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  // Relations
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post       Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@unique([userId, postId])
+  @@index([userId])
+  @@index([postId])
+  @@map("likes")
+}
+
+model Follow {
+  id          String   @id @default(uuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  // Relations
+  follower   User       @relation("UserFollowers", fields: [followerId], references: [id], onDelete: Cascade)
+  following  User       @relation("UserFollowing", fields: [followingId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model Block {
+  id        String   @id @default(uuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  // Relations
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+model Activity {
+  id        String       @id @default(uuid())
+  type      ActivityType
+  actorId   String
+  postId    String?
+  likeId    String?
+  followId  String?
+  metadata  Json?
+  createdAt DateTime     @default(now())
+
+  // Relations
+  actor  User    @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  post   Post?   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  like   Like?   @relation(fields: [likeId], references: [id], onDelete: Cascade)
+  follow Follow? @relation(fields: [followId], references: [id], onDelete: Cascade)
+
+  @@index([actorId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("activities")
+}
+
+model AdminAction {
+  id          String   @id @default(uuid())
+  adminId     String
+  action      String
+  targetType  String
+  targetId    String
+  reason      String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  admin User @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([targetType])
+  @@index([createdAt])
+  @@map("admin_actions")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
